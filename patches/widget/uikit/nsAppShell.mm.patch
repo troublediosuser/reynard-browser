@@ -1,5 +1,5 @@
 diff --git a/widget/uikit/nsAppShell.mm b/widget/uikit/nsAppShell.mm
-index 3883f1ade00b..2edfdee75109 100644
+index 3883f1ade00b..112267a9651e 100644
 --- a/widget/uikit/nsAppShell.mm
 +++ b/widget/uikit/nsAppShell.mm
 @@ -3,17 +3,26 @@
@@ -181,7 +181,7 @@ index 3883f1ade00b..2edfdee75109 100644
  - (void)applicationWillTerminate:(UIApplication*)application {
    ALOG("[AppShellDelegate applicationWillTerminate:]");
    ApplicationWillTerminate(/* aCallExit */ false);
-@@ -68,18 +194,161 @@ - (void)applicationWillTerminate:(UIApplication*)application {
+@@ -68,18 +194,167 @@ - (void)applicationWillTerminate:(UIApplication*)application {
  
  - (void)applicationDidBecomeActive:(UIApplication*)application {
    ALOG("[AppShellDelegate applicationDidBecomeActive:]");
@@ -284,6 +284,7 @@ index 3883f1ade00b..2edfdee75109 100644
 +    return;
 +  }
 +
++  const BOOL wasBackground = mHasForegroundState && !mIsForeground;
 +  mIsForeground = isForeground;
 +  mHasForegroundState = YES;
 +
@@ -293,6 +294,11 @@ index 3883f1ade00b..2edfdee75109 100644
 +      sDidSendInitialForeground = true;
 +    }
 +    NotifyObserverTopic("application-foreground");
++    // iOS may have suspended the app and dropped its sockets. Like waking from
++    // sleep on macOS, this makes necko verify open connections and WebSockets.
++    if (wasBackground) {
++      NotifyObserverTopic(NS_WIDGET_WAKE_OBSERVER_TOPIC);
++    }
 +  } else {
 +    NotifyObserverTopic("application-background");
 +    NotifyObserverTopic("memory-pressure", u"heap-minimize");
@@ -346,7 +352,7 @@ index 3883f1ade00b..2edfdee75109 100644
  // nsAppShell implementation
  
  NS_IMETHODIMP
-@@ -112,6 +381,7 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
+@@ -112,6 +387,7 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
    }
  
    gAppShell = NULL;
@@ -354,7 +360,7 @@ index 3883f1ade00b..2edfdee75109 100644
  }
  
  // Init
-@@ -154,6 +424,16 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
+@@ -154,6 +430,16 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
  
    nsresult rv = nsBaseAppShell::Init();
  
@@ -371,7 +377,7 @@ index 3883f1ade00b..2edfdee75109 100644
    nsCOMPtr<nsIObserverService> obsServ =
        mozilla::services::GetObserverService();
    if (obsServ) {
-@@ -280,8 +560,26 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
+@@ -280,8 +566,26 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
  nsAppShell::Run(void) {
    ALOG("nsAppShell::Run");
  
@@ -399,7 +405,7 @@ index 3883f1ade00b..2edfdee75109 100644
      char argv[1][4] = {"app"};
      UIApplicationMain(1, (char**)argv, nil, @"AppShellDelegate");
      // UIApplicationMain doesn't exit. :-(
-@@ -289,6 +587,11 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
+@@ -289,6 +593,11 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
      rv = nsBaseAppShell::Run();
    }
  
@@ -411,7 +417,7 @@ index 3883f1ade00b..2edfdee75109 100644
    return rv;
  }
  
-@@ -298,7 +601,10 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
+@@ -298,7 +607,10 @@ - (void)applicationDidReceiveMemoryWarning:(UIApplication*)application {
  
    mTerminated = true;
  
@@ -423,7 +429,7 @@ index 3883f1ade00b..2edfdee75109 100644
      // Dispatch a native event to the main queue to terminate. XPCOM doesn't
      // like being shut down from within an XPCOM runnable, so we cannot use
      // `NS_DispatchToMainThread` here.
-@@ -318,6 +624,11 @@ static void ApplicationWillTerminate(bool aCallExit) {
+@@ -318,6 +630,11 @@ static void ApplicationWillTerminate(bool aCallExit) {
      return;
    }
  
@@ -435,7 +441,7 @@ index 3883f1ade00b..2edfdee75109 100644
    // Perform the steps which would normally happen after nsAppShell::Run, such
    // as `~ScopedXPCOMStartup`, as UIApplicationMain will never shutdown.
    if (nsCOMPtr<nsIAppStartup> appStartup = components::AppStartup::Service()) {
-@@ -330,12 +641,18 @@ static void ApplicationWillTerminate(bool aCallExit) {
+@@ -330,12 +647,18 @@ static void ApplicationWillTerminate(bool aCallExit) {
  
    gDirServiceProvider->DoShutdown();
  
